@@ -17,3 +17,5 @@
 ## [2026-11-18] cookie-write-compatibility | Cookie 写入适配和回读
 
 - 根据目标页协议适配 Secure 和 SameSite。Cookie 写入前停止全量清空，逐条写入并回读确认。
+
+- 2026-11-27 新增 DevTools 网络记录导出，支持时间范围、脱敏与可选 cURL。

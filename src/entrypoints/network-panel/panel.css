@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
+main { max-width: 680px; margin: 28px auto; padding: 0 16px; }
+h1 { font-size: 20px; }
+fieldset { border: 1px solid GrayText; border-radius: 8px; padding: 16px; }
+button, select { font: inherit; padding: 6px 10px; margin: 4px 8px 4px 0; }
+label { display: inline-block; }
+.primary { margin-top: 16px; }
+textarea { width: 100%; min-height: 180px; }
