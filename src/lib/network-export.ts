@@ -1,3 +1,5 @@
+import { isExcluded, type ExclusionRule } from './network-exclusions';
+
 type Pair = { name: string; value?: string };
 
 export interface NetworkEntry {
@@ -77,7 +79,7 @@ function readBody(entry: NetworkEntry): Promise<string | null> {
   });
 }
 
-export async function exportNetwork(entries: NetworkEntry[], all: boolean, since: number, curl: boolean) {
+export async function exportNetwork(entries: NetworkEntry[], all: boolean, since: number, curl: boolean, rules: ExclusionRule[] = []) {
   const selected = entries.filter(entry => Date.parse(entry.startedDateTime) >= since &&
     (all || /^(xhr|fetch)$/i.test(entry._resourceType ?? '')))
     .sort((a, b) => Date.parse(a.startedDateTime) - Date.parse(b.startedDateTime));
@@ -96,8 +98,13 @@ export async function exportNetwork(entries: NetworkEntry[], all: boolean, since
     return '[正文不可用]';
   }
   const records = [];
+  let excluded = 0;
   for (const entry of selected) {
     const { request, response } = entry;
+    if (isExcluded(request.url, rules)) {
+      excluded++;
+      continue;
+    }
     const url = cleanUrl(request.url);
     const post = request.postData;
     const requestBody = post?.params ? clip(JSON.stringify(post.params.map(({ name, value }) =>
@@ -131,5 +138,5 @@ export async function exportNetwork(entries: NetworkEntry[], all: boolean, since
       method: request.method, url, requestBody, status: response.status, durationMs: entry.time,
       mimeType, size, responseBody, curl: curl ? args.join(' ') : undefined });
   }
-  return { count: records.length, truncatedBodies: truncated, unavailableBodies: missing, records };
+  return { count: records.length, excluded, truncatedBodies: truncated, unavailableBodies: missing, records };
 }
