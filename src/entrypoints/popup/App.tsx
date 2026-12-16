@@ -3,7 +3,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ConfigTab } from "./ConfigTab";
 import { OperationTab } from "./OperationTab";
-import { ExternalLink, Settings, Play } from "lucide-react";
+import { ExternalLink, Settings, Users, Sun, Moon } from "lucide-react";
 import { MessageType, type MessageResponse, type ExtensionUpdateInfo } from "@/types";
 
 const UPDATE_CHECK_CACHE_KEY = "extensionUpdateCache";
@@ -27,6 +27,14 @@ function getCurrentDateKey(): string {
 function App() {
   const [activeTab, setActiveTab] = useState("operation");
   const isDev = import.meta.env.DEV;
+  const [dark, setDark] = useState(() => {
+    const saved = localStorage.getItem("theme");
+    return saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  }, [dark]);
   const currentVersion = chrome.runtime.getManifest().version;
 
   const openProductSite = () => {
@@ -114,67 +122,24 @@ function App() {
   return (
     <div className="relative flex h-[600px] w-[520px] flex-col overflow-hidden bg-background text-foreground">
       <Toaster />
-      <header className="shrink-0 border-b border-border/80 bg-linear-to-br from-primary via-primary/95 to-primary/80 px-4 py-3.5 text-primary-foreground shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="relative shrink-0">
-            <img
-              src="/icons/256.png"
-              alt=""
-              width={40}
-              height={40}
-              className="size-10 rounded-lg shadow-md ring-2 ring-white/15"
-            />
-            {isDev && (
-              <span className="absolute -right-1 -top-1 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-950 shadow-sm ring-1 ring-amber-950/10 motion-reduce:transition-none">
-                Dev
-              </span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
-              Storage Dev Tools
-            </h1>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-relaxed text-primary-foreground/85">
-              <span className="min-w-0 truncate">
-                在当前站点读取存储并写回，便于联调与迁移（v{currentVersion}）
-              </span>
-              <button
-                type="button"
-                onClick={openProductSite}
-                title="打开产品官网"
-                aria-label="打开产品官网"
-                className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-foreground/85 transition-colors duration-150 hover:bg-white/15 hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 motion-reduce:transition-none"
-              >
-                <ExternalLink className="size-3.5" aria-hidden />
-              </button>
-            </p>
-          </div>
-        </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-hidden p-4">
-        <Tabs
-          value={activeTab}
-          onValueChange={setActiveTab}
-          className="flex h-full min-h-0 flex-col gap-0"
-        >
-          <TabsList className="grid h-11 w-full shrink-0 grid-cols-2 gap-1 rounded-lg border border-border/60 bg-muted/40 p-1 shadow-xs">
-            <TabsTrigger
-              value="operation"
-              className="cursor-pointer gap-2 rounded-md transition-colors duration-200 motion-reduce:transition-none data-[state=active]:shadow-sm"
-            >
-              <Play className="size-4 shrink-0" aria-hidden />
-              操作
-            </TabsTrigger>
-            <TabsTrigger
-              value="config"
-              className="cursor-pointer gap-2 rounded-md transition-colors duration-200 motion-reduce:transition-none data-[state=active]:shadow-sm"
-            >
-              <Settings className="size-4 shrink-0" aria-hidden />
-              配置
-            </TabsTrigger>
-          </TabsList>
-
+      <div className="min-h-0 flex-1">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex h-full flex-col gap-0">
+          <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
+            <button title={`打开官网 · v${currentVersion}`} onClick={openProductSite}
+              className="flex items-center gap-2 text-sm font-semibold">
+              <img src="/icons/256.png" alt="" width={26} /> Storage Dev Tools
+              {isDev && <span className="text-xs text-amber-600">DEV</span>}
+              <ExternalLink size={12} className="text-muted-foreground" />
+            </button>
+            <TabsList className="ml-auto">
+              <TabsTrigger value="operation"><Users size={15} />账号工作台</TabsTrigger>
+              <TabsTrigger value="config"><Settings size={15} />配置</TabsTrigger>
+            </TabsList>
+            <button aria-label="切换主题" onClick={() => {
+              localStorage.setItem("theme", dark ? "light" : "dark");
+              setDark(!dark);
+            }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+          </header>
           <TabsContent
             value="operation"
             className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none"

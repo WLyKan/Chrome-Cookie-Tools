@@ -49,10 +49,7 @@ import {
 } from "@/utils/identity";
 import upsertReadHistory, { getReadHistoryRecordId } from "@/utils/readHistory";
 import { WRITE_STORAGE_AREAS } from "@/utils/writeFlow";
-
-function bgLog(...args: unknown[]) {
-  if (import.meta.env.DEV) console.log(...args);
-}
+import { differences, sameTarget, writable } from "@/utils/workbench";
 
 function bgWarnDev(...args: unknown[]) {
   if (import.meta.env.DEV) console.warn(...args);
@@ -87,7 +84,6 @@ export default defineBackground(() => {
  * 处理消息路由
  */
 async function handleMessage(message: any): Promise<MessageResponse> {
-  console.log("handleMessage", message);
   try {
     switch (message.type) {
       case MessageType.READ_COOKIES:
@@ -102,6 +98,22 @@ async function handleMessage(message: any): Promise<MessageResponse> {
         return await handleGetConfig();
       case MessageType.SAVE_CONFIG:
         return await handleSaveConfig(message as SaveConfigRequest);
+      case MessageType.COMPARE_STORAGE: {
+        const { sourceUrl, tabId, items } = message.payload;
+        if (!sameTarget(await queryActiveTabInCurrentWindow(), tabId, sourceUrl)) {
+          return { success: false, error: "目标已变化" };
+        }
+        if (items.some((i: UnifiedStorageItem) => i.source === "cookie") &&
+            !await hasEffectiveHostPermission(new URL(sourceUrl))) {
+          return { success: false, error: "缺少 Cookie 比较权限" };
+        }
+        const keys = Array.from(new Set<string>(items.map((i: UnifiedStorageItem) => i.key)));
+        const result = await handleReadStorage({
+          type: MessageType.READ_STORAGE, payload: { sourceUrl, keys },
+        }, true);
+        if (!result.success || !result.data) return { success: false, error: "无法比较" };
+        return { success: true, data: differences(items, result.data) };
+      }
       case MessageType.READ_STORAGE:
         return await handleReadStorage(message as ReadStorageRequest);
       case MessageType.WRITE_STORAGE:
@@ -294,7 +306,7 @@ async function handleWriteCookies(
   }));
   const res = await handleWriteStorage({
     type: MessageType.WRITE_STORAGE,
-    payload: { targetUrl, items },
+    payload: { targetUrl, items, tabId: (await queryActiveTabInCurrentWindow())?.id },
   });
   if (!res.success) {
     return { success: false, error: res.error || "Failed to write cookies" };
@@ -345,7 +357,7 @@ async function handleWriteLocalStorage(
   }));
   const res = await handleWriteStorage({
     type: MessageType.WRITE_STORAGE,
-    payload: { targetUrl, items },
+    payload: { targetUrl, items, tabId: (await queryActiveTabInCurrentWindow())?.id },
   });
   if (!res.success || !res.data) {
     return res as MessageResponse<{ okCount: number; failCount: number }>;
@@ -364,14 +376,11 @@ async function handleWriteLocalStorage(
  */
 async function handleReadStorage(
   request: ReadStorageRequest,
+  compareOnly = false,
 ): Promise<MessageResponse<UnifiedStorageItem[]>> {
   const { sourceUrl, keys } = request.payload;
 
   try {
-    bgLog("[StorageDevTools][background] handleReadStorage: start", {
-      sourceUrl,
-      keys,
-    });
 
     const tab = await queryActiveTabInCurrentWindow();
     if (!tab?.id || !tab.url) {
@@ -381,17 +390,13 @@ async function handleReadStorage(
     const hostErr = readSourceHostnameGuard(sourceUrl, tab.url);
     if (hostErr) return hostErr;
 
+    if (tab.url !== sourceUrl) return { success: false, error: "页面已变化" };
     const expectedUrl = new URL(sourceUrl);
-    console.log("[StorageDevTools][identity] 读取按钮触发：主域名取值", {
-      sourceUrl,
-      sourceHost: getUrlHostForLog(sourceUrl),
-      currentTabUrl: tab.url,
-      currentTabHost: getUrlHostForLog(tab.url),
-    });
 
     const scriptResult = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: (keyList: string[]) => {
+      func: (keyList: string[], expected: string) => {
+        if (location.href !== expected) return null;
         const local: Record<string, string | null> = {};
         const session: Record<string, string | null> = {};
         for (const k of keyList) {
@@ -400,19 +405,16 @@ async function handleReadStorage(
         }
         return { local, session };
       },
-      args: [keys],
+      args: [keys, sourceUrl],
       world: "MAIN",
     });
 
+    if (!scriptResult[0]?.result) return { success: false, error: "读取失败或页面已变化" };
     const { local = {}, session = {} } =
       (scriptResult?.[0]?.result as {
         local?: Record<string, string | null>;
         session?: Record<string, string | null>;
       }) || {};
-    bgLog("[StorageDevTools][background] handleReadStorage: LS/SS result", {
-      local,
-      session,
-    });
 
     const cookieMap: Record<string, CookieData> = {};
     const hasHost = await hasEffectiveHostPermission(expectedUrl);
@@ -422,26 +424,14 @@ async function handleReadStorage(
         { origin: originMatchPatternForUrl(expectedUrl) },
       );
     }
-    bgLog(
-      "[StorageDevTools][background] handleReadStorage: hasHost",
-      hasHost,
-      keys,
-    );
     if (hasHost) {
       for (const name of keys) {
         const list = await browser.cookies.getAll({ url: sourceUrl, name });
-        bgLog("[StorageDevTools][background] handleReadStorage: name, list", {
-          name,
-          list,
-        });
         if (list.length > 0) {
           cookieMap[name] = chromeCookieToCookieData(list[0]);
         }
       }
     }
-    bgLog("[StorageDevTools][background] handleReadStorage: cookie result", {
-      cookieKeys: Object.keys(cookieMap),
-    });
 
     const items: UnifiedStorageItem[] = [];
     for (const key of keys) {
@@ -464,6 +454,7 @@ async function handleReadStorage(
       }
     }
 
+    if (compareOnly) return { success: true, data: items };
     const stored: StoredUnifiedInfo = {
       items,
       sourceUrl,
@@ -472,20 +463,11 @@ async function handleReadStorage(
     await browser.storage.local.set({ lastReadUnified: stored });
 
     if (items.length === 0) {
-      console.log("[StorageDevTools][identity] 未读取到任何键名数据，跳过读取历史保存", {
-        sourceUrl,
-        sourceHost: getUrlHostForLog(sourceUrl),
-      });
       return { success: true, data: items };
     }
 
     try {
       let identity = extractIdentityFromStorageItems(items);
-      console.log("[StorageDevTools][identity] 从已读取存储项提取身份", {
-        staffCode: identity?.staffCode || "",
-        staffName: identity?.staffName || "",
-        itemKeys: items.map((item) => `${item.source}:${item.key}`),
-      });
       const personInfoRes = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => window.localStorage.getItem("personInfo"),
@@ -497,13 +479,6 @@ async function handleReadStorage(
         personInfoIdentity = extractIdentityFromPersonInfoRaw(personInfoRaw);
         identity = personInfoIdentity || identity;
       }
-      console.log("[StorageDevTools][identity] 从 localStorage.personInfo 提取身份", {
-        hasPersonInfo: typeof personInfoRaw === "string" && personInfoRaw.trim() !== "",
-        staffCode: personInfoIdentity?.staffCode || "",
-        staffName: personInfoIdentity?.staffName || "",
-        appliedStaffCode: identity?.staffCode || "",
-        appliedStaffName: identity?.staffName || "",
-      });
       if (!identity?.staffName) {
         let usernameCookieValue = cookieMap.username?.value;
         if (!usernameCookieValue && hasHost) {
@@ -513,22 +488,7 @@ async function handleReadStorage(
           });
           usernameCookieValue = usernameCookies[0]?.value;
         }
-        console.log("[StorageDevTools][identity] 从 Cookie.username 兜底用户名", {
-          staffCode: identity?.staffCode || "",
-          beforeStaffName: identity?.staffName || "",
-          usernameCookieValue: usernameCookieValue || "",
-        });
         identity = applyUsernameCookieFallback(identity, usernameCookieValue);
-        console.log("[StorageDevTools][identity] Cookie.username 兜底后身份", {
-          staffCode: identity?.staffCode || "",
-          staffName: identity?.staffName || "",
-        });
-      } else {
-        console.log("[StorageDevTools][identity] 跳过 Cookie.username 兜底", {
-          reason: "已有用户名",
-          staffCode: identity?.staffCode || "",
-          staffName: identity?.staffName || "",
-        });
       }
 
       const sourceHost = getUrlHostForLog(sourceUrl);
@@ -542,17 +502,12 @@ async function handleReadStorage(
         items,
         storageKeys: [...keys],
       };
-      console.log("[StorageDevTools][identity] 最终写入读取历史的身份和主域名", {
-        identityKey,
-        staffCode: record.staffCode,
-        staffName: record.staffName,
-        sourceUrl: record.sourceUrl,
-        sourceHost,
-      });
       const result = await browser.storage.local.get("readHistory");
       const history = (result.readHistory || []) as ReadHistoryRecord[];
       const next = upsertReadHistory(history, record, 100);
-      await browser.storage.local.set({ readHistory: next });
+      await browser.storage.local.set({
+        readHistory: next, lastReadUnified: { ...stored, activeHistoryId: record.id },
+      });
     } catch (error) {
       bgWarnDev(
         "[StorageDevTools][background] handleReadStorage: failed to save readHistory",
@@ -560,14 +515,8 @@ async function handleReadStorage(
       );
     }
 
-    bgLog("[StorageDevTools][background] handleReadStorage: done", {
-      itemCount: items.length,
-      items,
-    });
-
     return { success: true, data: items };
   } catch (error) {
-    console.error("Error in handleReadStorage:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "读取失败",
@@ -576,8 +525,21 @@ async function handleReadStorage(
 }
 
 /**
- * 统一写入：按每条 item.source 写回 localStorage / sessionStorage / cookie
+ * 写入或清理之前统一核对目标与权限。
  */
+async function checkedTarget(targetUrl: string, tabId?: number) {
+  const { config } = await browser.storage.sync.get("config");
+  if (!writable(targetUrl, config)) throw new Error("生产或未配置的目标禁止修改");
+  if (!await ensureEffectiveHostPermission(new URL(targetUrl))) {
+    throw new Error("没有站点权限，操作已取消");
+  }
+  const tab = await queryActiveTabInCurrentWindow();
+  if (!tab?.id || !sameTarget(tab, tabId, targetUrl)) {
+    throw new Error("目标已变化，请重新打开扩展");
+  }
+  return tab.id;
+}
+
 async function handleWriteStorage(
   request: WriteStorageRequest,
 ): Promise<
@@ -586,23 +548,12 @@ async function handleWriteStorage(
   const { targetUrl, items } = request.payload;
 
   try {
-    bgLog("[StorageDevTools][background] handleWriteStorage: start", {
-      targetUrl,
-      itemCount: items.length,
-      items,
-    });
-
     if (!items?.length) {
       return { success: false, error: "没有可写入的数据" };
     }
 
-    const tab = await queryActiveTabInCurrentWindow();
-    if (!tab?.id || !tab.url) {
-      return { success: false, error: "未找到活动标签页" };
-    }
-
+    const tabId = await checkedTarget(targetUrl, request.payload.tabId);
     const url = new URL(targetUrl);
-    const domain = url.hostname;
 
     const localEntries: [string, string][] = [];
     const sessionEntries: [string, string][] = [];
@@ -629,77 +580,36 @@ async function handleWriteStorage(
       };
     }
 
-    bgLog("[StorageDevTools][background] handleWriteStorage: grouped", {
-      localCount: localEntries.length,
-      sessionCount: sessionEntries.length,
-      cookieCount: cookieItems.length,
-    });
-
-    // 写入前清空目标页的 localStorage 和 sessionStorage
-    bgLog("[StorageDevTools][background] handleWriteStorage: clearing existing data before write");
-    for (const area of WRITE_STORAGE_AREAS) {
-      try {
-        await executeStorageClearAll(tab.id, area);
-        bgLog(
-          `[StorageDevTools][background] handleWriteStorage: ${area}Storage cleared`,
-        );
-      } catch (clearError) {
-        bgWarnDev(
-          `[StorageDevTools][background] handleWriteStorage: ${area}Storage clear failed, fallback to overwrite`,
-          clearError,
-        );
+    if (localEntries.length + sessionEntries.length + cookieItems.length !== items.length) {
+      return { success: false, error: "数据不完整，请重新读取" };
+    }
+    if (cookieItems.some(c => c.expirationDate !== undefined && c.expirationDate <= Date.now() / 1000)) {
+      return { success: false, error: "存在过期 Cookie，请重新读取或自选有效项" };
+    }
+    if (request.payload.reset) {
+      for (const area of WRITE_STORAGE_AREAS) {
+        await executeStorageClearAll(tabId, area, targetUrl);
       }
     }
 
     let okCount = 0;
-    let failCount = 0;
     const cookieFailures: string[] = [];
-
-    if (localEntries.length > 0) {
-      const r = await executeStorageBatchWrite(tab.id, localEntries, "local");
-      okCount += r.ok.length;
-      failCount += r.fail.length;
-      bgLog("[StorageDevTools][background] handleWriteStorage: localStorage result", r);
+    for (const area of WRITE_STORAGE_AREAS) {
+      const entries = area === "local" ? localEntries : sessionEntries;
+      if (!entries.length) continue;
+      const result = await executeStorageBatchWrite(tabId, entries, area, targetUrl);
+      okCount += result.ok.length;
+      if (result.fail.length) cookieFailures.push(area + " 写入失败 " + result.fail.length + " 项");
     }
-
-    if (sessionEntries.length > 0) {
-      const r = await executeStorageBatchWrite(tab.id, sessionEntries, "session");
-      okCount += r.ok.length;
-      failCount += r.fail.length;
-      bgLog("[StorageDevTools][background] handleWriteStorage: sessionStorage result", r);
-    }
-
     if (cookieItems.length > 0) {
-      const canWriteCookies = await ensureEffectiveHostPermission(url);
-      if (!canWriteCookies) {
-        failCount += cookieItems.length;
-        for (const cookie of cookieItems) {
-          cookieFailures.push(`cookie ${cookie.name}: 权限被拒绝，目标域 ${domain}`);
-        }
-        console.warn(
-          "[StorageDevTools][background] handleWriteStorage: cookie permission denied",
-          { targetUrl, cookieCount: cookieItems.length },
-        );
-      } else {
-        const { successCount, errors } = await setCookiesOnUrl(
-          url,
-          cookieItems,
-        );
-        okCount += successCount;
-        const failCookieCount = cookieItems.length - successCount;
-        failCount += failCookieCount;
-        for (const e of errors) {
-          cookieFailures.push(e);
-        }
+      if (!sameTarget(await queryActiveTabInCurrentWindow(), tabId, targetUrl)) {
+        return { success: false, error: "目标已变化，已停止后续写入" };
       }
+      const { successCount } = await setCookiesOnUrl(url, cookieItems);
+      okCount += successCount;
+      if (successCount < cookieItems.length) cookieFailures.push("Cookie 写入未全部通过回读");
     }
-
-    bgLog("[StorageDevTools][background] handleWriteStorage: done", {
-      okCount,
-      failCount,
-      cookieFailures,
-    });
-
+    const failCount = items.length - okCount;
     if (okCount === 0) {
       const detail =
         cookieFailures.length > 0 ? cookieFailures.join("; ") : undefined;
@@ -715,7 +625,6 @@ async function handleWriteStorage(
       data: { okCount, failCount, cookieFailures },
     };
   } catch (error) {
-    console.error("Error in handleWriteStorage:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "写入失败",
@@ -724,7 +633,7 @@ async function handleWriteStorage(
 }
 
 /**
- * 清除当前标签页上的 localStorage / sessionStorage / cookie 数据
+ * 单独清理当前页面的 localStorage 和 Cookie
  */
 async function handleClearStorage(
   request: ClearStorageRequest,
@@ -732,58 +641,19 @@ async function handleClearStorage(
   const { targetUrl, items } = request.payload;
 
   try {
-    bgLog("[StorageDevTools][background] handleClearStorage: start", {
-      targetUrl,
-      itemCount: items.length,
-    });
-
     if (!items?.length) {
       return { success: false, error: "没有可清除的数据" };
     }
 
-    const tab = await queryActiveTabInCurrentWindow();
-    if (!tab?.id || !tab.url) {
-      return { success: false, error: "未找到活动标签页" };
+    const tabId = await checkedTarget(targetUrl, request.payload.tabId);
+    await executeStorageClearAll(tabId, "local", targetUrl);
+    if (!sameTarget(await queryActiveTabInCurrentWindow(), tabId, targetUrl)) {
+      return { success: false, error: "页面已变化，已停止清除" };
     }
-
-    const url = new URL(targetUrl);
-
-    // 全量清空目标站点的 localStorage 和 Cookie
-    bgLog("[StorageDevTools][background] handleClearStorage: clearing all data");
-
-    let okCount = 0;
-    let failCount = 0;
-    const cookieFailures: string[] = [];
-
-    try {
-      // 清空全部 localStorage
-      await executeStorageClearAll(tab.id, "local");
-      okCount++;
-      bgLog("[StorageDevTools][background] handleClearStorage: localStorage cleared");
-    } catch (e) {
-      failCount++;
-      bgWarnDev("[StorageDevTools][background] handleClearStorage: localStorage clear failed", e);
-    }
-
-    // 清空全部 Cookie
-    const canClearCookies = await ensureEffectiveHostPermission(url);
-    if (!canClearCookies) {
-      failCount++;
-      cookieFailures.push("权限被拒绝，无法清除 Cookie");
-    } else {
-      const { successCount, errors } = await removeAllCookiesOnUrl(targetUrl);
-      okCount += successCount;
-      failCount += errors.length;
-      cookieFailures.push(...errors);
-      bgLog("[StorageDevTools][background] handleClearStorage: cookies cleared", { successCount, errors });
-    }
-
-    bgLog("[StorageDevTools][background] handleClearStorage: done", {
-      okCount,
-      failCount,
-      cookieFailures,
-    });
-
+    const { successCount, errors } = await removeAllCookiesOnUrl(targetUrl);
+    const okCount = successCount + 1;
+    const failCount = errors.length;
+    const cookieFailures = failCount ? ["部分 Cookie 清理失败"] : [];
     return {
       success: true,
       data: { okCount, failCount, cookieFailures },

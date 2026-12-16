@@ -9,7 +9,7 @@ describe("write flow", () => {
     vi.useRealTimers();
   });
 
-  it("写入前始终清空 localStorage 和 sessionStorage", () => {
+  it("清理模式覆盖 localStorage 和 sessionStorage", () => {
     expect(WRITE_STORAGE_AREAS).toEqual(["local", "session"]);
   });
 

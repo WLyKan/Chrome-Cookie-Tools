@@ -18,6 +18,9 @@ export type StorageType = 'localStorage' | 'cookie';
  * 存储配置（支持 Cookie 和 LocalStorage）
  */
 export interface StorageConfig {
+  quickWrite?: boolean;
+  strategy?: 'merge' | 'reset' | 'custom';
+  environments?: string;
   /** 需要读取的存储键名列表（Cookie 名称或 LocalStorage 键名） */
   storageKeys: string[];
   /** @deprecated 使用 storageKeys 替代 */
@@ -167,6 +170,7 @@ export enum MessageType {
   READ_LOCALSTORAGE = 'READ_LOCALSTORAGE',
   WRITE_LOCALSTORAGE = 'WRITE_LOCALSTORAGE',
   /** 按 key 收集 localStorage / sessionStorage / cookie 的所有匹配 */
+  COMPARE_STORAGE = 'COMPARE_STORAGE',
   READ_STORAGE = 'READ_STORAGE',
   /** 按每条数据的 source 写回对应存储 */
   WRITE_STORAGE = 'WRITE_STORAGE',
@@ -249,6 +253,8 @@ export interface ReadStorageRequest extends MessageRequest {
 export interface WriteStorageRequest extends MessageRequest {
   type: MessageType.WRITE_STORAGE;
   payload: {
+    tabId?: number;
+    reset?: boolean;
     targetUrl: string;
     items: UnifiedStorageItem[];
   };
@@ -263,6 +269,7 @@ export interface CheckExtensionUpdateRequest extends MessageRequest {
 export interface ClearStorageRequest extends MessageRequest {
   type: MessageType.CLEAR_STORAGE;
   payload: {
+    tabId?: number;
     targetUrl: string;
     items: UnifiedStorageItem[];
   };

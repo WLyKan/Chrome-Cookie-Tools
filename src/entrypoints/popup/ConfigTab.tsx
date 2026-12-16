@@ -12,6 +12,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import type { StorageConfig, StorageType } from "@/types";
 import { DEFAULT_TYPE, MessageType } from "@/types";
+import { environments } from "@/utils/workbench";
 import Table, { TableItem } from "@/components/Table";
 
 interface ConfigTabProps {
@@ -19,6 +20,9 @@ interface ConfigTabProps {
 }
 
 export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
+  const [quick, setQuick] = useState(false);
+  const [strategy, setStrategy] = useState<StorageConfig["strategy"]>("merge");
+  const [sites, setSites] = useState("");
   const [storageKeysText, setStorageKeysText] = useState("");
   const [configHistory, setConfigHistory] = useState<TableItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,6 +41,9 @@ export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
       if (response.success && response.data) {
         const config: StorageConfig = response.data;
         const keys = (config as StorageConfig & { cookieNames?: string[] }).storageKeys ?? (config as StorageConfig & { cookieNames?: string[] }).cookieNames ?? [];
+        setQuick(config.quickWrite === true);
+        setStrategy(config.strategy ?? "merge");
+        setSites(config.environments ?? "");
         setStorageKeysText(keys.join("\n"));
       }
     } catch (error) {
@@ -70,7 +77,14 @@ export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
         return;
       }
 
+      try {
+        environments(sites);
+      } catch {
+        toast.error("环境格式错误，请检查协议、站点重复或环境名称");
+        return;
+      }
       const config: StorageConfig = {
+        quickWrite: quick, strategy, environments: sites.trim(),
         storageKeys: validStorageKeys,
         storageType: targetType,
         updatedAt: Date.now(),
@@ -107,11 +121,38 @@ export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
     <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm ring-1 ring-border/30">
       <CardHeader className="shrink-0 space-y-1 border-b border-border/60 px-4 pb-4 pt-4">
         <CardDescription className="text-xs leading-relaxed">
-          设置要读取的键名；保存后在「操作」页对当前标签页生效
+          工作台偏好与环境 · 保存后生效
         </CardDescription>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-0 px-0 pb-0 pt-0">
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-4 py-5">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <label>点击账号
+              <select className="mt-2 w-full rounded-md border bg-background p-2" value={quick ? "quick" : "select"}
+                onChange={e => setQuick(e.target.value === "quick")}>
+                <option value="select">先选择再写入</option>
+                <option value="quick">点击快捷写入</option>
+              </select>
+            </label>
+            <label>写入策略
+              <select className="mt-2 w-full rounded-md border bg-background p-2" value={strategy}
+                onChange={e => setStrategy(e.target.value as StorageConfig["strategy"])}>
+                <option value="merge">仅覆盖同名项</option>
+                <option value="reset">清理后写入</option>
+                <option value="custom">自选写入项</option>
+              </select>
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            清理模式会先清空全部 Local 和 Session，需确认。自选模式需逐项勾选。
+          </p>
+          <label className="block text-sm">系统与环境
+            <Textarea className="my-2" rows={3} value={sites} onChange={e => setSites(e.target.value)}
+              placeholder={"订单 测试 https://test.example.com\n订单 本地 http://localhost:8080 theme,locale"} />
+            <span className="text-xs text-muted-foreground">
+              每行填写系统、环境（本地 / 开发 / 测试 / 生产）、站点和可选键名，空格分隔。生产与未配置的非本地站点只读。
+            </span>
+          </label>
           {configHistory.length > 0 && (
             <div className="space-y-2 rounded-lg border border-border/60 bg-muted/25 p-3">
               <p className="text-xs font-medium text-foreground/90">最近使用的键名</p>
@@ -128,14 +169,14 @@ export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
             </Label>
             <Textarea
               id="storageKeys"
-              placeholder={"REFRESH_TOKEN\ntoken\ntenantId"}
+              placeholder={"theme\nlocale"}
               value={storageKeysText}
               onChange={(e) => setStorageKeysText(e.target.value)}
               rows={5}
               className="min-h-30 resize-y text-sm motion-reduce:transition-none"
             />
             <p className="text-xs leading-relaxed text-muted-foreground">
-              支持 Cookie 名与 localStorage 键名；与目标页同源时才会读取到值
+              默认用于 Cookie、Local 和 Session，站点单独指定的键名优先
             </p>
           </div>
         </div>

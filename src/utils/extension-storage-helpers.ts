@@ -99,13 +99,15 @@ export async function executeStorageBatchWrite(
   tabId: number,
   entries: [string, string][],
   area: "local" | "session",
+  expectedUrl: string,
 ): Promise<StorageBatchResult> {
   if (entries.length === 0) {
     return { ok: [], fail: [] };
   }
   const res = await chrome.scripting.executeScript({
     target: { tabId },
-    func: (payload: { entries: [string, string][]; area: "local" | "session" }) => {
+    func: (payload: { expectedUrl: string; entries: [string, string][]; area: "local" | "session" }) => {
+      if (location.href !== payload.expectedUrl) throw new Error("目标已变化");
       const store =
         payload.area === "local" ? window.localStorage : window.sessionStorage;
       const ok: string[] = [];
@@ -120,11 +122,12 @@ export async function executeStorageBatchWrite(
       }
       return { ok, fail };
     },
-    args: [{ entries, area }],
+    args: [{ expectedUrl, entries, area }],
     world: "MAIN",
   });
   const raw = res?.[0]?.result as StorageBatchResult | undefined;
-  return raw ?? { ok: [], fail: [] };
+  if (!raw) throw new Error("目标已变化或写入失败");
+  return raw;
 }
 
 /**
@@ -176,17 +179,21 @@ export async function executeStorageBatchRemove(
 export async function executeStorageClearAll(
   tabId: number,
   area: "local" | "session",
+  expectedUrl: string,
 ): Promise<void> {
-  await chrome.scripting.executeScript({
+  const result = await chrome.scripting.executeScript({
     target: { tabId },
-    func: (payload: { area: "local" | "session" }) => {
+    func: (payload: { expectedUrl: string; area: "local" | "session" }) => {
+      if (location.href !== payload.expectedUrl) throw new Error("目标已变化");
       const store =
         payload.area === "local" ? window.localStorage : window.sessionStorage;
       store.clear();
+      return true;
     },
-    args: [{ area }],
+    args: [{ expectedUrl, area }],
     world: "MAIN",
   });
+  if (!result[0]?.result) throw new Error("清理失败");
 }
 
 /**
