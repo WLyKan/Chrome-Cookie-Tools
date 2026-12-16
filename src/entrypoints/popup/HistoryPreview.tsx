@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, CopyPlus } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import type { ReadHistoryRecord } from '@/types';
-import { previewItems } from '@/utils/historyPreview';
+import { previewItems, serializeHistoryValues } from '@/utils/historyPreview';
+import { useHistoryCopy } from './useHistoryCopy';
 
 interface Anchor {
   record: ReadHistoryRecord;
@@ -67,16 +70,50 @@ interface PreviewProps {
   onLeave: () => void;
 }
 
+interface CopyButtonProps {
+  all?: boolean;
+  copied: boolean;
+  disabled: boolean;
+  label: string;
+  onClick: () => void;
+}
+
+function PreviewCopyButton({
+  all, copied, disabled, label, onClick,
+}: CopyButtonProps) {
+  const Icon = copied ? Check : all ? CopyPlus : Copy;
+  const tooltip = all ? '复制全部' : '复制此项';
+  return <Button
+    type="button"
+    variant="ghost"
+    size="icon-sm"
+    className="group relative size-7 text-muted-foreground"
+    aria-label={label}
+    disabled={disabled}
+    onClick={onClick}
+  >
+    <Icon aria-hidden="true" className={copied ? 'size-4 text-emerald-600' : 'size-4'} />
+    <span aria-hidden="true"
+      className="pointer-events-none absolute right-full z-10 mr-1 hidden
+        rounded bg-foreground px-2 py-1 text-xs text-background
+        group-hover:block group-focus-visible:block">
+      {tooltip}
+    </span>
+  </Button>;
+}
+
 export function HistoryPreview({ anchor, name, site, onEnter, onLeave }: PreviewProps) {
   const { record, top, bottom } = anchor;
   const below = window.innerHeight - bottom;
   const above = below < 272 && top > below;
   const placement = above ? { bottom: window.innerHeight - top } : { top: bottom };
   const rows = previewItems(record.items);
+  const { copied, pending, copy } = useHistoryCopy();
   return <aside
     aria-label="历史预览"
     onMouseEnter={onEnter}
     onMouseLeave={onLeave}
+    onKeyDown={event => event.stopPropagation()}
     style={placement}
     className={'fixed z-40 w-[332px] max-w-[94vw] py-1 text-xs ' +
       (anchor.alignLeft ? 'left-4' : 'right-4')}
@@ -85,7 +122,12 @@ export function HistoryPreview({ anchor, name, site, onEnter, onLeave }: Preview
       <div className="space-y-1 border-b bg-muted/50 px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <b className="truncate text-sm">{name} {record.staffName && record.staffCode}</b>
-          <span className="shrink-0 text-muted-foreground">已保存 {rows.length} 项</span>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="text-muted-foreground">已保存 {rows.length} 项</span>
+            <PreviewCopyButton all label="复制全部" disabled={pending || !rows.length}
+              copied={copied === 'all'}
+              onClick={() => copy('all', serializeHistoryValues(rows))} />
+          </div>
         </div>
         <div className="flex justify-between gap-2 text-muted-foreground">
           <span className="truncate">{site}</span>
@@ -96,11 +138,17 @@ export function HistoryPreview({ anchor, name, site, onEnter, onLeave }: Preview
         {rows.map((row, i) => <div key={i} className="space-y-1 py-2">
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 break-all font-semibold">{row.key}</code>
-            <span className="text-muted-foreground">{row.source} · {row.bytes} B</span>
+            <span className="shrink-0 text-muted-foreground">{row.source} · {row.bytes} B</span>
+            <PreviewCopyButton label={'复制 ' + row.source + ' 的 ' + row.key}
+              disabled={pending} copied={copied === i} onClick={() => copy(i, row.value)} />
           </div>
           <pre className="whitespace-pre-wrap break-all">{row.value || '空字符串'}</pre>
         </div>)}
       </div>
     </div>
+    <span className="sr-only" role="status">
+      {copied === 'all' ? '已复制全部 ' + rows.length + ' 项' :
+        copied !== undefined ? '已复制此项' : ''}
+    </span>
   </aside>;
 }

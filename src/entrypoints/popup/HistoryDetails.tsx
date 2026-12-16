@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { toast } from '@/components/ui/toast';
 import { serializeHistoryValues, type PreviewItem } from '@/utils/historyPreview';
+import { useHistoryCopy } from './useHistoryCopy';
 
 interface DetailProps {
   rows: PreviewItem[];
@@ -14,27 +13,7 @@ interface DetailProps {
 }
 
 export function HistoryDetails({ rows, diff, busy, selected, onSelect }: DetailProps) {
-  const [copied, setCopied] = useState<number | 'all'>();
-  const [pending, setPending] = useState(false);
-  const reset = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(reset.current), []);
-
-  async function copy(id: number | 'all', text: string) {
-    if (pending || busy) return;
-    window.clearTimeout(reset.current);
-    setCopied(undefined);
-    setPending(true);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(id);
-      reset.current = window.setTimeout(() => setCopied(undefined), 1500);
-    } catch {
-      toast.error('复制失败，请检查剪贴板权限后重试');
-    } finally {
-      setPending(false);
-    }
-  }
+  const { copied, pending, copy } = useHistoryCopy(busy);
 
   return <div onKeyDown={e => {
     // 复制按钮上的键盘操作不应冒泡为工作台写入快捷键。

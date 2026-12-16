@@ -216,6 +216,7 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
 
   return <section className="flex min-h-0 flex-1 flex-col text-sm" onKeyDown={e => {
     if (busy || e.nativeEvent.isComposing || e.repeat) return;
+    if (preview.anchor && e.key === 'Tab') return;
     preview.dismiss();
     if (e.ctrlKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
