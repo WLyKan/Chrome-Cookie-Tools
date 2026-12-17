@@ -20,6 +20,7 @@ export type StorageType = 'localStorage' | 'cookie';
 export interface StorageConfig {
   quickWrite?: boolean;
   strategy?: 'merge' | 'reset' | 'custom';
+  /** 旧版站点记录，保留生产标记及站点键名的兼容。 */
   environments?: string;
   /** 需要读取的存储键名列表（Cookie 名称或 LocalStorage 键名） */
   storageKeys: string[];

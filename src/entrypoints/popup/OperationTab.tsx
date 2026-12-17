@@ -46,6 +46,10 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
   const custom = config?.strategy === 'custom';
   const reset = config?.strategy === 'reset';
   const quick = config?.quickWrite && !custom && allowed;
+  const targetRestriction = !target ? '当前页面不支持存储操作'
+    : !config ? '正在加载配置'
+      : !allowed ? '生产环境禁止清理和写入'
+        : busy ? '正在' + busy : '';
   const info = (r: Account) => notes[r.id] ?? {};
   const list = records.filter(r => (!system || source(r)?.system === system) &&
     (filter === '全部' || (filter === '收藏' ? info(r).star : info(r).used)) &&
@@ -55,6 +59,10 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
       ? (info(b).used ?? 0) - (info(a).used ?? 0)
       : Number(!!info(b).star) - Number(!!info(a).star) ||
         Number(source(b)?.system === target?.system) - Number(source(a)?.system === target?.system));
+  const clearRestriction = targetRestriction || (!current?.items.length ? '请先读取或选择历史记录' : '');
+  const writeRestriction = targetRestriction ||
+    (!current?.items.length || (!details && !list.includes(current)) ? '请选择一条可写入的记录' : '') ||
+    (custom && !indexes.length ? '请先勾选要写入的项' : '');
 
   async function load() {
     const data = await browser.storage.local.get(['readHistory', 'lastReadUnified', 'accountNotes']);
@@ -152,6 +160,20 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
     });
   }
 
+  async function refreshTarget(result: string) {
+    try {
+      if (!sameTarget(await browser.tabs.get(tab.id), tab.id, tab.url)) {
+        setMessage(result + '，目标页面已变化，未刷新');
+        return false;
+      }
+      await browser.tabs.reload(tab.id);
+      return true;
+    } catch {
+      setMessage(result + '，请手动刷新目标页');
+      return false;
+    }
+  }
+
   async function write(r: Account) {
     if (!allowed || busy) return;
     const items = custom ? r.items.filter((_, i) => indexes.includes(i)) : r.items;
@@ -170,17 +192,10 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
           (cookieFailures[0] ?? ''))) + '，可重试');
       }
       await annotate(r, { used: Date.now() });
-      setMessage('已写入 ' + okCount + ' 项');
+      const result = '已写入 ' + okCount + ' 项';
+      setMessage(result);
       await new Promise(resolve => setTimeout(resolve, WRITE_SUCCESS_DELAY_MS));
-      if (!sameTarget(await browser.tabs.get(tab.id), tab.id, tab.url)) {
-        return setMessage('页面已变化，未刷新');
-      }
-      try {
-        await browser.tabs.reload(tab.id);
-      } catch {
-        return setMessage('已写入，请手动刷新目标页');
-      }
-      window.close();
+      if (await refreshTarget(result)) window.close();
     });
   }
 
@@ -205,12 +220,18 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
   }
 
   function clearSite() {
+    if (clearRestriction || !current || !target) return;
     if (!confirm('确定清除 ' + target?.origin + ' 的全部 Local 和 Cookie？此操作无法撤销。')) return;
     void run('清除', async () => {
+      if (!await ensureEffectiveHostPermission(new URL(tab.url))) return setMessage('未授权，未执行清除');
       const result = await browser.runtime.sendMessage({ type: MessageType.CLEAR_STORAGE,
-        payload: { targetUrl: tab.url, tabId: tab.id, items: current?.items } });
+        payload: { targetUrl: tab.url, tabId: tab.id, items: current.items } });
+      if (!result.success) return setMessage(result.error || '清除失败');
       setDiff([]);
-      setMessage(result.success && !result.data.failCount ? '已清除 Local 和 Cookie' : '清除未完成，请检查权限');
+      const { failCount = 0 } = result.data ?? {};
+      const outcome = failCount ? '已清除 Local，' + failCount + ' 项 Cookie 清除失败' : '已清除 Local 和 Cookie';
+      setMessage(outcome);
+      await refreshTarget(outcome);
     });
   }
 
@@ -235,11 +256,16 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
       <Monitor size={15} />
       <span className="text-muted-foreground">目标</span>
       <b className="truncate">{target?.origin ?? '当前页面不可用'}</b>
-      <span className={allowed ? 'shrink-0 text-emerald-600' : 'shrink-0 text-amber-600'}>
-        {target?.system} {target?.stage} {!allowed && '· 只读'}
+      {target?.stage && <span className={target.stage === '生产' ? 'shrink-0 text-amber-600' : 'shrink-0 text-muted-foreground'}>
+        {target.system} {target.stage}{target.stage === '生产' && ' · 只读'}
+      </span>}
+      <span className="ml-auto shrink-0" title={clearRestriction || '清除目标的 Local 和 Cookie'}>
+        <Button type="button" variant="ghost" size="icon-sm"
+          className="size-7 hover:bg-destructive/10 hover:text-destructive"
+          aria-label="清除目标的 Local 和 Cookie" disabled={!!clearRestriction} onClick={clearSite}>
+          <Trash2 size={15} />
+        </Button>
       </span>
-      <button className="ml-auto" title="清除目标的 Local 和 Cookie" disabled={!allowed || !current || !!busy}
-        onClick={clearSite}><Trash2 size={15} /></button>
     </div>
     {details && current ? <>
       <div className="flex items-center gap-2 border-y bg-muted/50 px-4 py-2">
@@ -335,11 +361,12 @@ export function OperationTab({ onMissingStorageKeys }: { onMissingStorageKeys: (
         <Button className="flex-1" variant="outline" onClick={read} disabled={!config || !target || !!busy}>
           <Download size={15} />{busy === '读取' ? '读取中…' : '读取当前账号'}
         </Button>
-        <Button title="Ctrl + Enter" className="min-w-0 flex-1 bg-indigo-600 text-white hover:bg-indigo-700"
-          disabled={!!busy || !allowed || !current || (!details && !list.includes(current)) || (custom && !indexes.length)}
-          onClick={() => current && void write(current)}>
-          <span className="truncate">{busy === '写入' ? '写入中…' : current ? '切换为 ' + label(current) : '写入当前页'}</span>
-        </Button>
+        <span className="min-w-0 flex-1" title={writeRestriction || '写入当前页（Ctrl + Enter）'}>
+          <Button className="w-full bg-indigo-600 text-white hover:bg-indigo-700"
+            disabled={!!writeRestriction} onClick={() => current && void write(current)}>
+            <span className="truncate">{busy === '写入' ? '写入中…' : current ? '切换为 ' + label(current) : '写入当前页'}</span>
+          </Button>
+        </span>
       </div>
     </footer>
   </section>;

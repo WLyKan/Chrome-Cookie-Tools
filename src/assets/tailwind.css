@@ -120,6 +120,17 @@
   body {
     @apply bg-background text-foreground;
   }
+  .extension-popup :is(button, select, input[type="checkbox"]):enabled {
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .extension-popup button:enabled:hover {
+      background-color: var(--accent);
+    }
+    .extension-popup select:enabled:hover {
+      border-color: var(--ring);
+    }
+  }
 }
 
 * {

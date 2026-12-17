@@ -120,7 +120,7 @@ function App() {
   }, [isDev]);
 
   return (
-    <div className="relative flex h-[600px] w-[520px] flex-col overflow-hidden bg-background text-foreground">
+    <div className="extension-popup relative flex h-[600px] w-[520px] flex-col overflow-hidden bg-background text-foreground">
       <Toaster />
       <div className="min-h-0 flex-1">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex h-full flex-col gap-0">
@@ -132,8 +132,8 @@ function App() {
               <ExternalLink size={12} className="text-muted-foreground" />
             </button>
             <TabsList className="ml-auto">
-              <TabsTrigger value="operation"><Users size={15} />账号工作台</TabsTrigger>
-              <TabsTrigger value="config"><Settings size={15} />配置</TabsTrigger>
+              <TabsTrigger value="operation" className="hover:bg-accent data-[state=active]:hover:bg-accent"><Users size={15} />账号工作台</TabsTrigger>
+              <TabsTrigger value="config" className="hover:bg-accent data-[state=active]:hover:bg-accent"><Settings size={15} />配置</TabsTrigger>
             </TabsList>
             <button aria-label="切换主题" onClick={() => {
               localStorage.setItem("theme", dark ? "light" : "dark");

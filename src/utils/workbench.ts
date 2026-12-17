@@ -7,7 +7,7 @@ export interface Environment {
   keys: string[];
 }
 
-export function environments(input = ''): Environment[] {
+function legacyEnvironments(input = ''): Environment[] {
   const seen = new Set<string>();
   return input.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
     const [system, stage, address, keys = '', ...extra] = line.split(/\s+/);
@@ -25,15 +25,15 @@ export function environment(address: string, config?: StorageConfig) {
   if (!URL.canParse(address)) return;
   const url = new URL(address);
   if (!/^https?:$/.test(url.protocol)) return;
-  const match = environments(config?.environments).find(e => e.origin === url.origin);
+  const match = legacyEnvironments(config?.environments).find(e => e.origin === url.origin);
   if (match) return match;
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  return { system: '', stage: local ? '本地' : '未配置', origin: url.origin, keys: [] };
+  return { system: '', stage: local ? '本地' : '', origin: url.origin, keys: [] };
 }
 
 export function writable(address: string, config?: StorageConfig) {
   const env = environment(address, config);
-  return !!env && ['开发', '测试', '本地'].includes(env.stage);
+  return !!env && env.stage !== '生产';
 }
 
 export function differences(source: UnifiedStorageItem[], target: UnifiedStorageItem[]) {

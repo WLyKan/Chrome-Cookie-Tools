@@ -1,19 +1,22 @@
 import { expect, it } from 'vitest';
-import { differences, environment, environments, sameTarget, writable } from '../utils/workbench';
+import { differences, environment, sameTarget, writable } from '../utils/workbench';
 
 const config = { updatedAt: 1, storageKeys: ['theme'],
   environments: '订单 测试 https://test.example.com theme,lang\n订单 生产 http://localhost:9000' };
 
-it('精确匹配站点，默认保护未知站点和显式生产环境', () => {
+it('无需配置环境即可在普通网页写入', () => {
+  expect(writable('https://unconfigured.example.com:8080/path')).toBe(true);
   expect(writable('http://localhost:8080')).toBe(true);
-  expect(writable('http://localhost:9000', config)).toBe(false);
   expect(writable('chrome://extensions')).toBe(false);
-  expect(writable('http://test.example.com', config)).toBe(false);
-  expect(writable('https://test.example.com:8443', config)).toBe(false);
-  expect(writable('https://test.example.com/x', config)).toBe(true);
+  expect(writable('file:///example.html')).toBe(false);
+});
+
+it('按协议、域名和端口保留旧版的生产标记和站点键名', () => {
+  expect(writable('http://localhost:9000/app?test', config)).toBe(false);
+  expect(writable('http://localhost:8080', config)).toBe(true);
+  expect(writable('https://localhost:9000', config)).toBe(true);
+  expect(writable('https://test.example.com:8443', config)).toBe(true);
   expect(environment('https://test.example.com/x', config)?.keys).toEqual(['theme', 'lang']);
-  expect(() => environments(config.environments + '\n订单 开发 https://test.example.com')).toThrow();
-  expect(() => environments('订单 开发 https://example.com/path')).toThrow();
 });
 
 it('切换标签或页面变化时拒绝继续', () => {

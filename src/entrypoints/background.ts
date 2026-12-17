@@ -529,7 +529,7 @@ async function handleReadStorage(
  */
 async function checkedTarget(targetUrl: string, tabId?: number) {
   const { config } = await browser.storage.sync.get("config");
-  if (!writable(targetUrl, config)) throw new Error("生产或未配置的目标禁止修改");
+  if (!writable(targetUrl, config)) throw new Error("生产环境或不支持的页面禁止修改");
   if (!await ensureEffectiveHostPermission(new URL(targetUrl))) {
     throw new Error("没有站点权限，操作已取消");
   }
@@ -711,13 +711,18 @@ async function handleSaveConfig(
       delete (config as any).cookieNames;
     }
 
-    await browser.storage.sync.set({ config: config });
+    // 配置页已移除环境编辑，保存其他设置时保留既有站点记录。
+    const previous = (await browser.storage.sync.get("config")).config as
+      StorageConfig | undefined;
+    const savedConfig = { ...config, environments: previous?.environments };
+    if (savedConfig.environments === undefined) delete savedConfig.environments;
+    await browser.storage.sync.set({ config: savedConfig });
 
-    await updateConfigHistory(config);
+    await updateConfigHistory(savedConfig);
 
     return {
       success: true,
-      data: config,
+      data: savedConfig,
     };
   } catch (error) {
     console.error("Error saving config:", error);
