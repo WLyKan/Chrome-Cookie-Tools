@@ -24,7 +24,9 @@ Storage Dev Tools 是一个面向开发者的 Chrome 浏览器扩展，用于在
 
 ## Historical Changes
 
-- 暂无历史变更
+- [Chrome 扩展 1.3.4](archive/changes/extension-v134/solution.md)
+- [外观中心与六款外观](archive/changes/popup-appearance/solution.md)
+- [工作台确认与操作反馈](archive/changes/workbench-feedback/solution.md)
 
 ## Read Order
 

@@ -1,0 +1,133 @@
+/* 玻璃头像和山水圆形头像共享稳定色相。 */
+[data-scene="0"] { --hue: 268; }
+[data-scene="1"] { --hue: 180; }
+[data-scene="2"] { --hue: 32; }
+[data-scene="3"] { --hue: 294; }
+[data-scene="4"] { --hue: 148; }
+[data-scene="5"] { --hue: 330; }
+[data-scene="6"] { --hue: 228; }
+[data-scene="7"] { --hue: 60; }
+
+[data-skin=aurora] .workbench { padding: 4px 6px 7px; }
+[data-skin=aurora] .target-bar {
+  background: color-mix(in srgb,var(--glass) 78%,transparent);
+  padding: 5px 9px 5px 14px;
+  border: 1px solid var(--shine);
+  border-radius: 13px;
+  margin: 0 7px 8px;
+  box-shadow: 0 5px 14px #4448940e;
+  font-size: 13px;
+}
+[data-skin=aurora] .target-bar b { border-left: 1px solid var(--border); padding-left: 12px; }
+.frequent { padding: 2px 11px 12px; }
+.frequent h3 { font-weight: 600; font-size: 13px; }
+.frequent > div { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; margin-top: 6px; }
+.frequent button { position: relative; display: grid; justify-items: center; gap: 6px; padding: 3px; }
+.frequent small { max-width: 100%; font-size: 10px; line-height: 14px; margin-top: -6px; }
+.frequent button:hover { background: transparent; }
+.frequent button:hover .portrait { transform: translateY(-3px); }
+.frequent b { max-width: 100%; font-size: 13px; font-weight: 600; }
+[data-skin=aurora] .portrait {
+  --jewel: oklch(.8 .113 var(--hue));
+  --shine-top: #fffffffa;
+  color: var(--orb-ink);
+  background:
+    radial-gradient(ellipse 22% 10% at 35% 14%,var(--shine-top) 14%,transparent 100%),
+    radial-gradient(ellipse 26% 13% at 68% 87%,#fffe 3%,transparent 99%),
+    radial-gradient(ellipse at 50% 79%,#ffffffbf,transparent 59%),
+    radial-gradient(ellipse at 53% 56%,transparent 56%,#fff7 66%,transparent 72%),
+    linear-gradient(148deg,#fff8,transparent 45%,var(--jewel) 73%,#fffc),
+    var(--jewel);
+  border: 1px solid #fff9;
+  box-shadow: inset 0 3px 7px #fff8, inset 0 -3px 8px oklch(.54 .17 var(--hue) / .35),
+    0 6px 11px -4px oklch(.46 .18 var(--hue) / .44);
+  transition: transform .15s;
+}
+.dark [data-skin=aurora] .portrait {
+  --jewel: oklch(.35 .12 var(--hue));
+  --shine-top: #ffffffcd;
+  text-shadow: 0 1px 3px #000a;
+}
+.frequent .portrait {
+  height: 65px;
+  width: 65px;
+  font: 700 27px/1 "Songti SC","SimSun",serif;
+}
+.frequent [aria-pressed=true] .portrait { outline: 2px solid #fffe; outline-offset: 2px; }
+.frequent button svg {
+  position: absolute;
+  top: 47px;
+  left: calc(50% + 14px);
+  color: white;
+  background: linear-gradient(150deg,#82beff,#3d55ff);
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 21px; height: 21px;
+  padding: 2px;
+  stroke-width: 3;
+}
+[data-skin=aurora] .account-library, [data-skin=aurora] .action-bar {
+  background: var(--glass);
+  border: 1px solid var(--shine);
+}
+[data-skin=aurora] .account-library {
+  border-bottom: none;
+  border-radius: 23px 23px 0 0;
+  padding-top: 12px;
+  box-shadow: 0 -4px 20px #110e6509;
+}
+[data-skin=aurora] .search-strip { padding: 0 10px; }
+[data-skin=aurora] .account-search {
+  background: var(--glass);
+  border-radius: 13px;
+  height: 35px;
+  border-color: var(--shine);
+  color: var(--subtle);
+  box-shadow: inset 0 2px 5px #3b326512, 0 4px 14px #6454b91c;
+}
+[data-skin=aurora] .account-filters { margin-inline: 13px; padding-inline: 5px; }
+[data-skin=aurora] .account-list { padding: 4px 9px; }
+[data-skin=aurora] .account-row { height: 38px; padding: 0 8px; border: 0; border-radius: 11px; }
+[data-skin=aurora] .account-row[data-selected=true] {
+  background: linear-gradient(95deg,var(--selected),color-mix(in srgb,var(--selected) 65%,transparent));
+  box-shadow: inset 0 0 0 1px var(--shine);
+}
+[data-skin=aurora] .account-row .portrait { height: 26px; width: 26px; font-size: 12px; }
+[data-skin=aurora] .account-row .select-account { gap: 8px; padding: 4px 0; }
+.selection-dot {
+  width: 13px; height: 13px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--subtle);
+  border-radius: 50%;
+}
+[data-selected=true] .selection-dot { background: var(--key); border-color: var(--key); color: white; }
+[data-skin=aurora] .row-identity { display: flex; align-items: center; gap: 9px; }
+[data-skin=aurora] .row-label { gap: 8px; flex: 1; }
+[data-skin=aurora] .row-label b { font-size: 13px; }
+[data-skin=aurora] .row-label span { border-left: 1px solid var(--border); padding-left: 8px; color: inherit; }
+[data-skin=aurora] .row-site { flex-basis: 37%; color: var(--foreground); }
+[data-skin=aurora] .action-bar { border-radius: 0 0 22px 22px; padding: 9px 12px 12px; }
+[data-skin=aurora] .action-route { border-top: 1px solid var(--border); padding: 8px 4px 3px; font-weight: 500; }
+[data-skin=aurora] .action-buttons button {
+  border-radius: 13px;
+  height: 45px;
+  border: 1px solid var(--shine);
+  background: var(--glass);
+  box-shadow: inset 0 1px 5px #fffa, 0 5px 10px #443ac022;
+}
+[data-skin=aurora] .action-buttons .write-button {
+  background: linear-gradient(130deg,#436eff,#4643ed 65%,#7868f8);
+  color: white;
+  box-shadow: inset 0 1px 5px #fff9,0 6px 14px #3432c647;
+}
+[data-skin=aurora] .action-buttons button:enabled:hover { filter: brightness(1.09); }
+
+@media (max-height: 570px) {
+  .frequent { padding-block: 0 6px; }
+  .frequent .portrait { width: 48px; height: 48px; font-size: 23px; }
+  .frequent button svg { top: 33px; left: calc(50% + 8px); }
+  .frequent > div { margin-top: 2px; }
+  .frequent button { gap: 3px; }
+}

@@ -1,4 +1,4 @@
-import { CheckCircle2, Info, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, Info, TriangleAlert, X, XCircle } from "lucide-react";
 import type { CSSProperties } from "react";
 import {
   Toaster as HotToaster,
@@ -7,8 +7,9 @@ import {
 } from "react-hot-toast";
 
 const BASE_TOAST_STYLE: CSSProperties = {
-  width: "260px",
-  maxWidth: "260px",
+  width: "fit-content",
+  maxWidth: "400px",
+  padding: "6px 10px",
   borderRadius: "var(--radius)",
   border: "1px solid var(--border)",
   background: "var(--popover)",
@@ -37,54 +38,45 @@ export function Toaster() {
       gutter={8}
       containerStyle={{
         top: "0.75rem",
-        right: "0.75rem",
+        bottom: "5.75rem",
       }}
       toastOptions={DEFAULT_OPTIONS}
     />
   );
 }
 
+function feedback(message: string, icon: React.ReactElement, duration = Infinity) {
+  const persistent = duration === Infinity;
+  hotToast(t => (
+    <div className="flex items-center gap-2">
+      <span className="max-h-24 overflow-auto break-all leading-5">{message}</span>
+      {persistent && (
+        <button type="button" aria-label="关闭提示" className="shrink-0 rounded p-1 hover:bg-muted"
+          onClick={() => hotToast.dismiss(t.id)}>
+          <X size={14} />
+        </button>
+      )}
+    </div>
+  ), {
+    id: "operation-feedback",
+    position: "bottom-center",
+    duration,
+    removeDelay: 250,
+    icon,
+    ariaProps: persistent ? { role: "alert", "aria-live": "assertive" } : { role: "status", "aria-live": "polite" },
+    style: { ...BASE_TOAST_STYLE, pointerEvents: persistent ? "auto" : "none" },
+  });
+}
+
 export const toast = {
-  success: (message: string) =>
-    hotToast.success(message, {
-      icon: <CheckCircle2 className="size-4 text-green-600" />,
-      style: {
-        ...BASE_TOAST_STYLE,
-        borderColor: "rgb(34 197 94 / 0.5)",
-        background: "rgb(240 253 244)",
-        color: "rgb(20 83 45)",
-      },
-    }),
+  success: (message: string, duration = 2000) =>
+    feedback(message, <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />, duration),
   error: (message: string) =>
-    hotToast.error(message, {
-      icon: <XCircle className="size-4 text-red-600" />,
-      style: {
-        ...BASE_TOAST_STYLE,
-        borderColor: "rgb(239 68 68 / 0.5)",
-        background: "rgb(254 242 242)",
-        color: "rgb(127 29 29)",
-      },
-    }),
+    feedback(message, <XCircle className="size-4 shrink-0 text-red-500" />),
   info: (message: string) =>
-    hotToast(message, {
-      icon: <Info className="size-4 text-blue-600" />,
-      style: {
-        ...BASE_TOAST_STYLE,
-        borderColor: "rgb(59 130 246 / 0.5)",
-        background: "rgb(239 246 255)",
-        color: "rgb(30 64 175)",
-      },
-    }),
+    feedback(message, <Info className="size-4 shrink-0 text-blue-500" />, 2000),
   warning: (message: string) =>
-    hotToast(message, {
-      icon: <TriangleAlert className="size-4 text-amber-600" />,
-      style: {
-        ...BASE_TOAST_STYLE,
-        borderColor: "rgb(245 158 11 / 0.5)",
-        background: "rgb(255 251 235)",
-        color: "rgb(146 64 14)",
-      },
-    }),
+    feedback(message, <TriangleAlert className="size-4 shrink-0 text-amber-500" />),
   extensionUpdateNotice: ({
     currentVersion,
     latestVersion,

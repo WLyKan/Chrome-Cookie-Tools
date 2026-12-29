@@ -17,6 +17,7 @@ export function useHistoryCopy(busy = false) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(id);
+      toast.success('已复制到剪贴板', 1500);
       reset.current = window.setTimeout(() => setCopied(undefined), 1500);
     } catch {
       toast.error('复制失败，请检查剪贴板权限后重试');

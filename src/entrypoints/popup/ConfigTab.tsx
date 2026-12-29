@@ -109,7 +109,7 @@ export function ConfigTab({ onConfigSaved }: ConfigTabProps) {
   };
 
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm ring-1 ring-border/30">
+    <Card className="popup-config flex h-full min-h-0 flex-col gap-0 overflow-hidden border-border/80 py-0 shadow-sm ring-1 ring-border/30">
       <CardHeader className="shrink-0 space-y-1 border-b border-border/60 px-4 pb-4 pt-4">
         <CardDescription className="text-xs leading-relaxed">
           工作台偏好与存储键名 · 保存后生效

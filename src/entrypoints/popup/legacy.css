@@ -1,0 +1,95 @@
+/* 工作台改版前的操作页。读写和历史仍走统一的工作台逻辑。 */
+[data-skin=legacy] .workbench {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px #14131c0c;
+}
+[data-skin=legacy] .target-bar { padding: 10px 16px 6px; }
+.legacy-caption { color: var(--subtle); }
+[data-skin=legacy] .target-bar:has(.site-stage) .legacy-caption, [data-skin=legacy] .stage-system { display: none; }
+[data-skin=legacy] .clear-target button { gap: 4px; font-size: 11px; color: var(--subtle); }
+[data-skin=legacy] .clear-target button svg { width: 13px; }
+[data-skin=legacy] .clear-target button:hover { color: var(--destructive); }
+[data-skin=legacy] .search-strip { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+[data-skin=legacy] .account-search {
+  background: linear-gradient(95deg,#549dff12,transparent,#8d5cff12);
+  border-color: #72a6ff66;
+  color: #3b82f6;
+  font-size: 12px;
+  height: 36px;
+}
+[data-skin=legacy] .account-search input { color: var(--foreground); }
+[data-skin=legacy] .account-search:focus-within { border-color: #a78bfa; box-shadow: 0 0 0 2px #a78bfa42; }
+[data-skin=legacy] .library-main {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 9px 16px;
+  gap: 10px;
+}
+.legacy-data {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--subtle);
+}
+.legacy-heading, .legacy-data li > div { display: flex; gap: 8px; align-items: center; }
+.legacy-heading b, .legacy-data li b { color: var(--foreground); font-size: 14px; font-weight: 500; }
+.legacy-heading b { flex: none; }
+.legacy-heading button { margin-left: auto; color: var(--brand); padding: 1px 6px; }
+.legacy-data > :not(.legacy-heading), [data-skin=legacy] .account-results {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.legacy-domain, .legacy-empty { padding: 4px 12px; line-height: 18px; background: color-mix(in srgb,var(--muted) 25%,transparent); }
+.legacy-domain > div { color: var(--foreground); }
+.legacy-data .legacy-empty { text-align: center; border-style: dashed; padding: 14px; }
+.legacy-data ul { max-height: 94px; overflow-y: auto; }
+.legacy-data li { padding: 3px 12px; }
+.legacy-data li + li { border-top: 1px solid var(--border); }
+.legacy-data li p { padding-left: 22px; margin-top: 0; }
+.legacy-data [data-source] {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 500;
+  border-radius: 12px;
+  line-height: 17px;
+  padding: 0 8px;
+  --tone: 270;
+  color: oklch(.42 .14 var(--tone));
+  border: 1px solid oklch(.65 .15 var(--tone) / .28);
+  background-color: oklch(.7 .16 var(--tone) / .13);
+}
+.legacy-data [data-source=localStorage] { --tone: 158; }
+.legacy-data [data-source=sessionStorage] { --tone: 235; }
+.dark .legacy-data [data-source] { color: oklch(.85 .12 var(--tone)); }
+[data-skin=legacy] .account-results { flex: none; overflow: hidden; }
+[data-skin=legacy] .account-filters { margin: 0; background: var(--muted); padding: 0 12px; gap: 12px; }
+[data-skin=legacy] .account-filters b { margin-right: auto; }
+[data-skin=legacy] .account-list { padding: 0; max-height: 176px; flex: auto; }
+[data-skin=legacy] .account-row { margin: 0; border: 0; border-radius: 0; padding-inline: 12px; border-bottom: 1px solid var(--border); }
+[data-skin=legacy] .row-time { font-size: 10px; }
+[data-skin=legacy] .row-site { margin-top: 4px; }
+[data-skin=legacy] .account-browser[data-expanded=true] .account-results {
+  position: absolute;
+  top: -6px;
+  margin-inline: 16px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  background: var(--popover);
+  border-color: #a78bfa73;
+  box-shadow: 0 12px 28px #4c349f2b;
+}
+[data-skin=legacy] [data-expanded=true] .account-list { max-height: 226px; }
+[data-skin=legacy] .action-bar { background: var(--background); box-shadow: 0 -6px 18px -10px #0001; }
+[data-skin=legacy] .action-buttons .write-button { background: var(--primary); color: var(--primary-foreground); }
+
+@media (max-height: 570px) {
+  [data-skin=legacy] .popup-tabs { margin-top: 8px; height: 36px; }
+  [data-skin=legacy] [role=tabpanel] { margin-block: 8px; }
+  .legacy-data ul { max-height: 47px; }
+  [data-skin=legacy] [data-expanded=true] .account-list { max-height: calc(100vh - 310px); }
+}

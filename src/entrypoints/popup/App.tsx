@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Toaster, toast } from "@/components/ui/toast";
 import { ConfigTab } from "./ConfigTab";
 import { OperationTab } from "./OperationTab";
-import { ExternalLink, Settings, Users, Sun, Moon } from "lucide-react";
+import { ExternalLink, Settings, Users, Sun, Moon, Palette, Play, SlidersHorizontal } from "lucide-react";
+import { AppearanceCenter, useAppearance } from "./AppearanceCenter";
+import { isSplit } from "./appearance";
 import { MessageType, type MessageResponse, type ExtensionUpdateInfo } from "@/types";
 
 const UPDATE_CHECK_CACHE_KEY = "extensionUpdateCache";
@@ -27,14 +29,17 @@ function getCurrentDateKey(): string {
 function App() {
   const [activeTab, setActiveTab] = useState("operation");
   const isDev = import.meta.env.DEV;
-  const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem("theme");
-    return saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  });
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [dark]);
+  const appearance = useAppearance();
+  const { skin, dark, chooseMode } = appearance;
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const pages = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animation = pages.current?.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 150 });
+    return () => animation?.cancel();
+  }, [skin]);
+  const legacy = skin === "legacy";
+  const modern = skin !== "classic" && !legacy;
   const currentVersion = chrome.runtime.getManifest().version;
 
   const openProductSite = () => {
@@ -120,31 +125,46 @@ function App() {
   }, [isDev]);
 
   return (
-    <div className="extension-popup relative flex h-[600px] w-[520px] flex-col overflow-hidden bg-background text-foreground">
+    <div data-skin={skin} data-modern={modern} data-split={isSplit(skin)}
+      className="extension-popup relative flex h-[600px] w-[520px] flex-col overflow-hidden bg-background text-foreground">
       <Toaster />
-      <div className="min-h-0 flex-1">
+      <div ref={pages} className="popup-pages min-h-0 flex-1">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex h-full flex-col gap-0">
-          <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-            <button title={`打开官网 · v${currentVersion}`} onClick={openProductSite}
-              className="flex items-center gap-2 text-sm font-semibold">
-              <img src="/icons/256.png" alt="" width={26} /> Storage Dev Tools
-              {isDev && <span className="text-xs text-amber-600">DEV</span>}
-              <ExternalLink size={12} className="text-muted-foreground" />
+          <header className="popup-header">
+            <button className="product-link" title={`打开官网 · v${currentVersion}`} onClick={openProductSite}>
+              {modern ? <span aria-hidden className="product-mark"><i /><i /><i /></span> :
+                <img src="/icons/256.png" alt="" width={legacy ? 40 : 26} />}
+              <span className="min-w-0 truncate">Storage Dev Tools
+                {isDev && <span className="ml-1 text-xs text-amber-600">DEV</span>}
+                {legacy && <small>在当前站点读取存储并写回，便于联调与迁移（v{currentVersion}）</small>}
+              </span>
+              {!modern && <ExternalLink size={12} />}
             </button>
-            <TabsList className="ml-auto">
-              <TabsTrigger value="operation" className="hover:bg-accent data-[state=active]:hover:bg-accent"><Users size={15} />账号工作台</TabsTrigger>
-              <TabsTrigger value="config" className="hover:bg-accent data-[state=active]:hover:bg-accent"><Settings size={15} />配置</TabsTrigger>
+            <TabsList className="popup-tabs" aria-label="插件功能">
+              <TabsTrigger value="operation">
+                {legacy ? <Play size={15} /> : <Users size={15} />}
+                {legacy ? "操作" : "账号工作台"}
+              </TabsTrigger>
+              <TabsTrigger value="config">
+                {modern ? <SlidersHorizontal size={16} /> : <Settings size={15} />}配置
+              </TabsTrigger>
             </TabsList>
-            <button aria-label="切换主题" onClick={() => {
-              localStorage.setItem("theme", dark ? "light" : "dark");
-              setDark(!dark);
-            }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+            <div className="appearance-buttons">
+              <button title="外观中心" aria-label="外观中心" aria-haspopup="dialog"
+                aria-expanded={appearanceOpen} onClick={() => setAppearanceOpen(true)}>
+                <Palette size={17} />
+              </button>
+              <button title={dark ? "切换到浅色" : "切换到深色"} aria-label="切换主题"
+                onClick={() => chooseMode(dark ? "light" : "dark")}>
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+            </div>
           </header>
           <TabsContent
             value="operation"
             className="mt-3 flex min-h-0 flex-1 flex-col overflow-hidden focus-visible:outline-none"
           >
-            <OperationTab onMissingStorageKeys={() => setActiveTab("config")} />
+            <OperationTab skin={skin} appearanceOpen={appearanceOpen} onMissingStorageKeys={() => setActiveTab("config")} />
           </TabsContent>
 
           <TabsContent
@@ -155,6 +175,7 @@ function App() {
           </TabsContent>
         </Tabs>
       </div>
+      {appearanceOpen && <AppearanceCenter {...appearance} close={() => setAppearanceOpen(false)} />}
     </div>
   );
 }
